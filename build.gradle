@@ -1,5 +1,5 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version '1.16.+'
+	id 'net.fabricmc.fabric-loom' version '1.19.+'
 	id 'maven-publish'
 	id "com.modrinth.minotaur" version "2.+"
 }
@@ -27,7 +27,6 @@ dependencies {
 
 	implementation include("eu.pb4:map-canvas-api:${project.mapcanvas_version}")
 	implementation include("eu.pb4:sgui:${project.sgui_version}")
-	implementation "me.lucko:fabric-permissions-api:0.7.0"
 
 	[
 			"imageio:imageio-core",

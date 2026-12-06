@@ -11,7 +11,7 @@ import eu.pb4.sgui.api.gui.HotbarGui;
 import io.netty.buffer.Unpooled;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.FriendlyByteBuf;
@@ -47,6 +47,8 @@ import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 import space.essem.image2map.mixin.EntityPassengersSetS2CPacketAccessor;
+
+import static com.mojang.brigadier.builder.RequiredArgumentBuilder.argument;
 
 
 public class MapGui extends HotbarGui {
@@ -221,35 +223,21 @@ public class MapGui extends HotbarGui {
     }
 
     static {
-        var commandNode = new RootCommandNode<SharedSuggestionProvider>();
+        var commandNode = new RootCommandNode<>();
 
         commandNode.addChild(
-            new ArgumentCommandNode<>(
-                "command",
-                StringArgumentType.greedyString(),
-                null,
-                Predicates.alwaysTrue(),
-                null,
-                null,
-                true,
-                (ctx, builder) -> null
-            )
+                argument("", StringArgument.greedyString()).build()
         );
 
-        COMMAND_PACKET = new ClientboundCommandsPacket(commandNode, new ClientboundCommandsPacket.NodeInspector<SharedSuggestionProvider>() {
-            @Nullable
-            @Override
-            public Identifier suggestionId(ArgumentCommandNode<SharedSuggestionProvider, ?> node) {
-                return null;
-            }
+        COMMAND_PACKET = new ClientboundCommandsPacket(commandNode, new ClientboundCommandsPacket.NodeInspector<>() {
 
             @Override
-            public boolean isExecutable(CommandNode<SharedSuggestionProvider> node) {
+            public boolean isExecutable(CommandNode<?> node) {
                 return true;
             }
 
             @Override
-            public boolean isRestricted(CommandNode<SharedSuggestionProvider> node) {
+            public boolean isRestricted(CommandNode<?> node) {
                 return false;
             }
         });

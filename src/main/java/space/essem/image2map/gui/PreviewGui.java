@@ -6,24 +6,21 @@ import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
-import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
-import com.mojang.brigadier.tree.RootCommandNode;
 import eu.pb4.mapcanvas.api.core.CanvasColor;
 import eu.pb4.mapcanvas.api.core.CanvasImage;
 import eu.pb4.mapcanvas.api.font.DefaultFonts;
 import eu.pb4.mapcanvas.api.utils.CanvasUtils;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import org.jetbrains.annotations.Nullable;
 import space.essem.image2map.Image2Map;
 import space.essem.image2map.renderer.MapRenderer;
 
 import java.awt.image.BufferedImage;
 import java.util.concurrent.CompletableFuture;
-import net.minecraft.commands.synchronization.SuggestionProviders;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 
@@ -51,26 +48,18 @@ public class PreviewGui extends MapGui {
         this.sourceImage = image;
 
         player.connection.send(new ClientboundCommandsPacket(COMMANDS.getRoot(), new ClientboundCommandsPacket.NodeInspector<>() {
-            @Nullable
             @Override
-            public Identifier suggestionId(ArgumentCommandNode<PreviewGui, ?> node) {
-                var suggestionProvider = node.getCustomSuggestions();
-                return suggestionProvider != null ? SuggestionProviders.getName(suggestionProvider) : null;
-            }
-
-            @Override
-            public boolean isExecutable(CommandNode<PreviewGui> node) {
+            public boolean isExecutable(CommandNode<? extends PreviewGui> node) {
                 return node.getCommand() != null;
             }
 
             @Override
-            public boolean isRestricted(CommandNode<PreviewGui> node) {
+            public boolean isRestricted(CommandNode<? extends PreviewGui> node) {
                 return false;
             }
         }));
 
         this.updateImage();
-
     }
 
     protected void updateImage() {
@@ -220,14 +209,14 @@ public class PreviewGui extends MapGui {
         }));
 
         COMMANDS.register(literal("size")
-                .then(argument("width", IntegerArgumentType.integer(1, Image2Map.CONFIG.maxSize))
+                .then(argument("width", IntegerArgument.integer(1, Image2Map.CONFIG.maxSize))
                         .executes(x -> {
                             var w = IntegerArgumentType.getInteger(x, "width");
                             x.getSource().setSize(w, x.getSource().sourceImage.getHeight() * w / x.getSource().sourceImage.getWidth());
                             return 0;
                         })
-                        .then(argument("height", IntegerArgumentType.integer(1, Image2Map.CONFIG.maxSize)).executes(x -> {
-                            x.getSource().setSize(IntegerArgumentType.getInteger(x, "width"), IntegerArgumentType.getInteger(x, "height"));
+                        .then(argument("height", IntegerArgument.integer(1, Image2Map.CONFIG.maxSize)).executes(x -> {
+                            x.getSource().setSize(IntegerArgument.getInteger(x, "width"), IntegerArgument.getInteger(x, "height"));
                             return 0;
                         })))
                 .executes(x -> {
@@ -249,8 +238,8 @@ public class PreviewGui extends MapGui {
         );
 
         COMMANDS.register(literal("grid")
-                .then(argument("value", BoolArgumentType.bool()).executes(x -> {
-                    x.getSource().setDrawGrid(BoolArgumentType.getBool(x, "value"));
+                .then(argument("value", BooleanArgument.bool()).executes(x -> {
+                    x.getSource().setDrawGrid(BooleanArgument.getBool(x, "value"));
                     return 0;
                 }))
                 .executes(x -> {

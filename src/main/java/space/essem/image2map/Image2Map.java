@@ -1,7 +1,6 @@
 package space.essem.image2map;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -16,6 +15,10 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.PatternStringArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestLiteralString;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
@@ -63,9 +66,12 @@ import java.time.Duration;
 import java.time.temporal.TemporalUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
@@ -83,39 +89,39 @@ public class Image2Map implements ModInitializer {
                     .requires(FabricPermissionBridge.require(id("use"), PermissionLevel.byId(CONFIG.minPermLevel)))
                     .then(literal("create")
                             .requires(FabricPermissionBridge.require(id("create"), true))
-                            .then(argument("width", IntegerArgumentType.integer(1, CONFIG.maxSize))
-                                    .then(argument("height", IntegerArgumentType.integer(1, CONFIG.maxSize))
-                                            .then(argument("mode", StringArgumentType.word()).suggests(new DitherModeSuggestionProvider())
-                                                    .then(argument("path", StringArgumentType.greedyString())
+                            .then(argument("width", IntegerArgument.integer(1, CONFIG.maxSize))
+                                    .then(argument("height", IntegerArgument.integer(1, CONFIG.maxSize))
+                                            .then(enumArgument("mode", DitherMode.values())
+                                                    .then(argument("path", StringArgument.greedyString())
                                                             .executes(this::createMap))
                                             )
                                     )
                             )
-                            .then(argument("mode", StringArgumentType.word()).suggests(new DitherModeSuggestionProvider())
-                                    .then(argument("path", StringArgumentType.greedyString())
+                            .then(enumArgument("mode", DitherMode.values())
+                                    .then(argument("path", StringArgument.greedyString())
                                             .executes(this::createMap)
                                     )
                             )
                     )
                     .then(literal("create-folder")
-                            .requires(FabricPermissionBridge.require(id("createfolder"), PermissionLevel.ADMINS).and(x -> CONFIG.allowLocalFiles))
-                            .then(argument("width", IntegerArgumentType.integer(1, CONFIG.maxSize))
-                                    .then(argument("height", IntegerArgumentType.integer(1, CONFIG.maxSize))
-                                            .then(argument("mode", StringArgumentType.word()).suggests(new DitherModeSuggestionProvider())
-                                                    .then(argument("path", StringArgumentType.greedyString())
+                            .requires(FabricPermissionBridge.require(id("createfolder"), PermissionLevel.ADMINS, () -> CONFIG.allowLocalFiles))
+                            .then(argument("width", IntegerArgument.integer(1, CONFIG.maxSize))
+                                    .then(argument("height", IntegerArgument.integer(1, CONFIG.maxSize))
+                                            .then(enumArgument("mode", DitherMode.values())
+                                                    .then(argument("path", StringArgument.greedyString())
                                                             .executes(this::createMapFromFolder))
                                             )
                                     )
                             )
-                            .then(argument("mode", StringArgumentType.word()).suggests(new DitherModeSuggestionProvider())
-                                    .then(argument("path", StringArgumentType.greedyString())
+                            .then(enumArgument("mode", DitherMode.values())
+                                    .then(argument("path", StringArgument.greedyString())
                                             .executes(this::createMapFromFolder)
                                     )
                             )
                     )
                     .then(literal("preview")
                             .requires(FabricPermissionBridge.require(id("preview"), true))
-                            .then(argument("path", StringArgumentType.greedyString())
+                            .then(argument("path", StringArgument.greedyString())
                                     .executes(this::openPreview)
                             )
                     )
@@ -129,9 +135,21 @@ public class Image2Map implements ModInitializer {
         return Identifier.fromNamespaceAndPath("image2map", use);
     }
 
+    public static <T extends ArgumentBuilder<CommandSourceStack, T>, G extends Enum<G>> T enumArgument(String name, G[] values) {
+        var enums = new ArrayList<String>();
+        for (var value : values) {
+            enums.add(value.name().toLowerCase(Locale.ROOT));
+        }
+
+        return (T) argument(name, new PatternStringArgument(
+                Pattern.compile("(" + String.join("|", enums) + ")"),
+                Optional.empty()
+        ).toBrigadier()).suggests(new SuggestLiteralString(enums).toBrigadier());
+    }
+
     private int openPreview(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
-        String input = StringArgumentType.getString(context, "path");
+        String input = StringArgument.getString(context, "path");
 
         source.sendSuccess(() -> Component.literal("Getting image..."), false);
 
@@ -168,24 +186,16 @@ public class Image2Map implements ModInitializer {
                 height = (int) (height * scaleDown);
             }
 
-            new PreviewGui(context.getSource().getPlayer(), image, input, DitherMode.NONE, width, height);
+            try {
+                new PreviewGui(context.getSource().getPlayer(), image, input, DitherMode.NONE, width, height);
+            } catch (Throwable e) {
+                e.printStackTrace();
+            }
 
             return null;
         }, source.getServer());
 
         return 1;
-    }
-
-    class DitherModeSuggestionProvider implements SuggestionProvider<CommandSourceStack> {
-
-        @Override
-        public CompletableFuture<Suggestions> getSuggestions(CommandContext<CommandSourceStack> context,
-                                                             SuggestionsBuilder builder) throws CommandSyntaxException {
-            builder.suggest("none");
-            builder.suggest("dither");
-            return builder.buildFuture();
-        }
-
     }
 
     public enum DitherMode {
@@ -279,14 +289,14 @@ public class Image2Map implements ModInitializer {
 
         Player player = source.getPlayer();
         DitherMode mode;
-        String modeStr = StringArgumentType.getString(context, "mode");
+        String modeStr = StringArgument.getString(context, "mode");
         try {
             mode = DitherMode.fromString(modeStr);
         } catch (IllegalArgumentException e) {
             throw new SimpleCommandExceptionType(() -> "Invalid dither mode '" + modeStr + "'").create();
         }
 
-        String input = StringArgumentType.getString(context, "path");
+        String input = StringArgument.getString(context, "path");
 
         source.sendSuccess(() -> Component.literal("Getting image..."), false);
 
@@ -314,8 +324,8 @@ public class Image2Map implements ModInitializer {
             int height;
 
             try {
-                width = IntegerArgumentType.getInteger(context, "width");
-                height = IntegerArgumentType.getInteger(context, "height");
+                width = IntegerArgument.getInteger(context, "width");
+                height = IntegerArgument.getInteger(context, "height");
 
                 if (height > CONFIG.maxSize || width > CONFIG.maxSize) {
                     int finalHeight = height;
@@ -355,14 +365,14 @@ public class Image2Map implements ModInitializer {
 
         Player player = source.getPlayer();
         DitherMode mode;
-        String modeStr = StringArgumentType.getString(context, "mode");
+        String modeStr = StringArgument.getString(context, "mode");
         try {
             mode = DitherMode.fromString(modeStr);
         } catch (IllegalArgumentException e) {
             throw new SimpleCommandExceptionType(() -> "Invalid dither mode '" + modeStr + "'").create();
         }
 
-        String input = StringArgumentType.getString(context, "path");
+        String input = StringArgument.getString(context, "path");
 
         source.sendSuccess(() -> Component.literal("Getting image..."), false);
 
@@ -373,8 +383,8 @@ public class Image2Map implements ModInitializer {
             int height;
 
             try {
-                width = IntegerArgumentType.getInteger(context, "width");
-                height = IntegerArgumentType.getInteger(context, "height");
+                width = IntegerArgument.getInteger(context, "width");
+                height = IntegerArgument.getInteger(context, "height");
             } catch (Throwable e) {
                 width = image.getWidth();
                 height = image.getHeight();
